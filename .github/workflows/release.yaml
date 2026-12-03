@@ -115,3 +115,5 @@ jobs:
           oci_username: github-actions
           oci_password: ${{ secrets.GITHUB_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # cr.sh reads this under nounset; left unset, it skips the GitHub release without failing.
+          skip_gh_release: false
