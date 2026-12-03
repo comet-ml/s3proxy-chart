@@ -92,6 +92,12 @@ s3proxy.large-object-mocking=true
     {{- fail "config.backends.azureblob.managedIdentity needs the storage endpoint; set config.backends.azureblob.account (default endpoint) or endpoint." }}
   {{- end }}
 {{- end }}
+{{- /* The identity is written only from account or managedIdentity, and S3Proxy
+       exits at startup without one unless a SAS token (session token) stands in. */}}
+{{- $az := .Values.config.backends.azureblob }}
+{{- if and $az.enabled (not $az.managedIdentity) (not $az.account) (not $az.sasToken.value) (not $az.sasToken.existingSecret) }}
+  {{- fail "config.backends.azureblob has no account, managedIdentity or sasToken, so S3Proxy gets no jclouds.identity and exits at startup. For Managed/Workload Identity set managedIdentity: true (with endpoint or account); for a storage account key set account." }}
+{{- end }}
 {{- /* Same fail-fast for S3 keyless: an ambient-credentials config must not also
        carry a static key, which would override the AWS default credential chain. */}}
 {{- if and .Values.config.backends.s3.enabled .Values.config.backends.s3.keyless }}

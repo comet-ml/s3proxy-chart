@@ -236,7 +236,7 @@ config:
       enabled: false
       # -- Use Azure Managed/Workload Identity instead of a static account key or SAS token. Mutually exclusive with `key.*` and `sasToken.*`. When true the chart renders both `jclouds.identity` and `jclouds.credential` empty, which makes the Azure SDK fall back to `DefaultAzureCredential` (consuming the AKS workload-identity env `AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_FEDERATED_TOKEN_FILE`). Set `account` (or `endpoint`) for the storage endpoint, annotate the ServiceAccount with `azure.workload.identity/client-id` (`serviceAccount.annotations`) and label the pod `azure.workload.identity/use: "true"` (`podLabels`).
       managedIdentity: false
-      # -- Storage account name
+      # -- Storage account name. Required unless `managedIdentity` or a `sasToken` is set; rendering fails without one of the three.
       account: ""
       # -- Storage account key configuration
       key:
