@@ -1,6 +1,6 @@
 # s3proxy
 
-![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.1.1](https://img.shields.io/badge/AppVersion-4.1.1-informational?style=flat-square)
+![Version: 1.1.0](https://img.shields.io/badge/Version-1.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.3.0](https://img.shields.io/badge/AppVersion-4.3.0-informational?style=flat-square)
 
 A Helm chart for deploying S3Proxy - Access other storage backends via the S3 API
 
@@ -18,14 +18,14 @@ A Helm chart for deploying S3Proxy - Access other storage backends via the S3 AP
 
 ## S3Proxy version compatibility
 
-Chart `1.x` targets **S3Proxy 4.x** (`appVersion` currently `4.1.1`; override with `image.tag`). Minimum supported version is `4.0.0`.
+Chart `1.x` targets **S3Proxy 4.x** (`appVersion` currently `4.3.0`; override with `image.tag`). Minimum supported version is `4.0.0`.
 
 S3Proxy `4.0.0` removed Apache jclouds and, with it, the Atmos and B2 backends and the `-sdk` / `-nio2` provider-name variants. Each backend now has a single native/SDK implementation selected by its plain name — `filesystem`, `transient`, `aws-s3`, `azureblob`, `google-cloud-storage`, `openstack-swift` — so the chart no longer exposes the `aws:` / `nio2:` / `azureblob.provider` toggles.
 
 - **`filesystem` / `transient`** — the NIO2 implementations (no toggle).
 - **`s3`** — the `aws-s3` AWS SDK provider; serves AWS or any S3-compatible endpoint (set `endpoint`). Supports **keyless** auth: leave `accessKeyID`/`secretAccessKey` empty and set `s3.keyless: true` to use the AWS default credential chain (IRSA / EKS Pod Identity / EC2 instance profile).
 - **`azureblob`** — the Azure SDK; supports Managed/Workload Identity via `azureblob.managedIdentity: true` (no static key) — see "Example 3b".
-- **`googleCloudStorage`** — the Google SDK; a static service-account JSON key is required (`serviceAccountKey.value` / `.existingSecret`). **Keyless GCS (Workload Identity/ADC) is not supported by S3Proxy 4.x** — an empty credential selects an unauthenticated (emulator-only) client, not ADC.
+- **`googleCloudStorage`** — the Google SDK; authenticates with a service-account JSON key (`serviceAccountKey.value` / `.existingSecret`) or, with no key, application default credentials such as GKE Workload Identity; see "Example 4b". Keyless needs S3Proxy `4.2.0` or later, since earlier releases send requests without credentials; the chart fails at render time if keyless GCS meets an older `image.tag`.
 - **`openstackSwift`** — the openstack4j SDK (Keystone v3); set `projectName` and, if non-default, `projectDomainName` / `userDomainName`.
 
 Removed in chart `1.x`: the `b2` and `rackspaceCloudfiles` backends (jclouds-only, dropped upstream). Rackspace Cloud Files is OpenStack-Swift-compatible — configure it via the `openstackSwift` backend.
@@ -248,19 +248,19 @@ The following section lists the configurable parameters of the s3proxy chart and
 		</tr>
 		<tr>
 			<td><code>config.backends.googleCloudStorage.endpoint</code></td>
-			<td>Custom GCS endpoint (<code>jclouds.endpoint</code>), e.g. a fake-gcs-server emulator. Empty uses <code>https://storage.googleapis.com</code>. An emulator needs no <code>serviceAccountKey</code>: with no key the SDK sends unauthenticated requests.</td>
+			<td>Custom GCS endpoint (<code>jclouds.endpoint</code>). Empty uses <code>https://storage.googleapis.com</code>. Without a key, an endpoint that is not HTTPS under <code>googleapis.com</code> (e.g. a fake-gcs-server emulator) gets unauthenticated requests, while Google's regional and Private Service Connect endpoints under <code>googleapis.com</code> get application default credentials.</td>
 			<td><code>string</code></td>
 			<td><code>""</code></td>
 		</tr>
 		<tr>
 			<td><code>config.backends.googleCloudStorage.projectID</code></td>
-			<td>GCP project ID, emitted as <code>jclouds.identity</code> (the GCS SDK store reads it as the project id). Optional: when empty the project is taken from the service-account key.</td>
+			<td>GCP project ID, emitted as <code>jclouds.identity</code> (the GCS SDK store reads it as the project id). Optional with a service-account key, which carries the project; set it for Workload Identity, where there is no key to take it from.</td>
 			<td><code>string</code></td>
 			<td><code>""</code></td>
 		</tr>
 		<tr>
 			<td><code>config.backends.googleCloudStorage.serviceAccountKey</code></td>
-			<td>Service-account key configuration. The full JSON key is passed to the GCS SDK as <code>jclouds.credential</code> (<code>ServiceAccountCredentials.fromStream</code>). NOTE: S3Proxy 4.x does NOT support keyless GCS (Workload Identity/ADC) — an empty credential selects an unauthenticated (emulator-only) client, not ADC — so a static key is required against real GCS.</td>
+			<td>Service-account key configuration. The full JSON key is passed to the GCS SDK as <code>jclouds.credential</code> (<code>ServiceAccountCredentials.fromStream</code>). Leave it empty for keyless auth: from S3Proxy 4.2.0 the SDK then uses application default credentials, such as GKE Workload Identity (see README "Example 4b").</td>
 			<td><code>object</code></td>
 			<td><code>{"existingSecret":"","secretKey":"key.json","value":""}</code></td>
 		</tr>
@@ -918,8 +918,13 @@ persistence:
 
 ### Example 4: Google Cloud Storage Backend
 
-The GCS SDK reads the credential as a full service-account JSON key. A static key
-is required — S3Proxy 4.x does not support keyless GCS (Workload Identity/ADC).
+The GCS SDK reads the credential as a full service-account JSON key. For no key,
+see Example 4b.
+
+Either way, the identity needs `storage.buckets.get` on the bucket as well as
+object access, because S3Proxy reads the bucket's metadata on a GET: grant
+`roles/storage.legacyBucketReader` alongside `roles/storage.objectAdmin`. With
+object access alone, listing works but GETs fail with `AccessDenied`.
 
 ```yaml
 # values-gcs.yaml
@@ -946,6 +951,46 @@ config:
 
 persistence:
   enabled: false  # Not needed for GCS backend
+```
+
+### Example 4b: Google Cloud Storage with Workload Identity (no key)
+
+Leave `serviceAccountKey` empty and the GCS SDK uses application default
+credentials, which on GKE with Workload Identity come from the metadata server.
+This needs S3Proxy `4.2.0` or later.
+
+Grant the bucket roles to the Kubernetes service account as a Workload Identity
+principal:
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe my-project --format='value(projectNumber)')
+for role in roles/storage.objectAdmin roles/storage.legacyBucketReader
+do
+  gcloud storage buckets add-iam-policy-binding gs://my-bucket --role "$role" \
+    --member "principal://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/my-project.svc.id.goog/subject/ns/my-namespace/sa/s3proxy"
+done
+```
+
+```yaml
+# values-gcs-wi.yaml
+config:
+  backends:
+    filesystem:
+      enabled: false
+    googleCloudStorage:
+      enabled: true
+      projectID: "my-project"  # no key to take it from
+
+serviceAccount:
+  create: true
+  name: s3proxy  # the name the IAM binding above refers to
+  # Or link a Google service account instead, after granting this Kubernetes
+  # service account roles/iam.workloadIdentityUser on it:
+  # annotations:
+  #   iam.gke.io/gcp-service-account: "s3proxy@my-project.iam.gserviceaccount.com"
+
+persistence:
+  enabled: false
 ```
 
 ### Example 5: Anonymous Access (No Authentication)
