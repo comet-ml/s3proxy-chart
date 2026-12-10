@@ -37,7 +37,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       - name: Render helm docs inside the README.md
-        uses: losisin/helm-docs-github-action@9e0787c426fdec38be6288bb5c0559dcb388412c # v2
+        uses: ./.github/actions/helm-docs
         with:
           git-push: false
           output-file: ../../README.md

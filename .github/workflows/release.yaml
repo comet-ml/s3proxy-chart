@@ -28,7 +28,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
       - name: Render helm docs inside the README.md and push changes back to PR branch
-        uses: losisin/helm-docs-github-action@9e0787c426fdec38be6288bb5c0559dcb388412c # v2
+        uses: ./.github/actions/helm-docs
         with:
           output-file: ../../README.md
           template-files: README.md.gotmpl
