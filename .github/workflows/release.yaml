@@ -56,14 +56,14 @@ jobs:
           # make commit with staged changes
           git commit -m 'Update README.md with helm-docs'
 
-      # comet-ci App token: the README commit goes straight to main, which only the
+      # comet-public-ci App token: the README commit goes straight to main, which only the
       # ruleset's bypass actors may do (GITHUB_TOKEN can't).
       - name: Mint GitHub App token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.COMET_CI_APP_CLIENT_ID }}
-          private-key: ${{ secrets.COMET_CI_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.COMET_PUBLIC_CI_APP_CLIENT_ID }}
+          private-key: ${{ secrets.COMET_PUBLIC_CI_APP_PRIVATE_KEY }}
           permission-contents: write
 
       - name: Push changes
